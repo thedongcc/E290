@@ -1,43 +1,27 @@
 #include "e290_api.h"
-#include "e290_port.h"
+#include "../port/e290_port.h"
 #include <stdlib.h>
 #include <string.h>
 
-struct e290_dev
-{
-    e290_hal_config_t hal_config;
-    e290_mode_t mode;
-    e290_regs_t regs;
-    uint16_t wk_up_delay_ms;
-    bool is_registered;
-    bool is_activated;
-};
 
-#define E290_FRAME_HEAD 0xEE
-#define E290_FRAME_TAIL 0xFF
-#define E290_FRAME_HEAD_INDEX 0
-#define E290_FRAME_LENGTH_INDEX 1
-#define E290_FRAME_CMD_INDEX 2
-#define E290_FRAME_CLIENT_ADDR_H_INDEX 3
-#define E290_FRAME_CLIENT_ADDR_L_INDEX 4
-
-bool e290_get_aux_status(e290_dev_handle_t* dev)
+uint8_t e290_get_aux_status(e290_handle_t* handle)
 {
-    if (!dev || !dev->hal_config.aux_gpio || !dev->hal_config.gpio_get_value)
+    if (handle == NULL || handle->gpio_get_value == NULL)
     {
-        return false;
+        //because when E290 is operable, aux level is high,so return 0 means failed
+        return 0;
     }
-    return dev->hal_config.gpio_get_value(dev->hal_config.aux_gpio);
+    return handle->gpio_get_value(handle->AUX);
 }
 
-e290_err_t e290_send(e290_dev_handle_t* dev, const uint8_t* data, const uint32_t len, const uint32_t timeout_ms)
+static e290_err_t e290_send(e290_handle_t* handle, const uint8_t* data, const uint32_t len, const uint32_t timeout_ms)
 {
-    if (!dev || !data || len == 0 || dev->hal_config.uart_send == NULL)
+    if (!handle || !data || len == 0 || handle->uart_send == NULL)
     {
         return E290_ERR_PARAM;
     }
 
-    const int ret = dev->hal_config.uart_send(dev->hal_config.com_port, data, len, timeout_ms);
+    const int ret = handle->uart_send(handle->uart, data, len, timeout_ms);
     if (ret != 0)
     {
         return E290_ERR;
@@ -45,14 +29,13 @@ e290_err_t e290_send(e290_dev_handle_t* dev, const uint8_t* data, const uint32_t
     return ret;
 }
 
-e290_err_t e290_send_it(e290_dev_handle_t* dev, const uint8_t* data, const uint32_t len)
+e290_err_t e290_receive(e290_handle_t* handle, uint8_t* data, const uint32_t len, const uint32_t timeout_ms)
 {
-    if (!dev || !data || len == 0 || dev->hal_config.uart_send == NULL)
+    if (handle == NULL || handle->uart_receive == NULL || !data || len == 0 )
     {
         return E290_ERR_PARAM;
     }
-
-    const int ret = dev->hal_config.uart_send_it(dev->hal_config.com_port, data, len);
+    const int ret = handle->uart_receive(handle->uart, data, len, timeout_ms);
     if (ret != 0)
     {
         return E290_ERR;
@@ -60,98 +43,43 @@ e290_err_t e290_send_it(e290_dev_handle_t* dev, const uint8_t* data, const uint3
     return ret;
 }
 
-e290_err_t e290_send_dma(e290_dev_handle_t* dev, const uint8_t* data, const uint32_t len)
+e290_err_t e290_change_mode(e290_handle_t* handle, const e290_mode_t mode)
 {
-    if (!dev || !data || len == 0 || dev->hal_config.uart_send_dma == NULL)
+    if (!handle || handle->gpio_set_value == NULL)
     {
         return E290_ERR_PARAM;
     }
 
-    const int ret = dev->hal_config.uart_send_dma(dev->hal_config.com_port, data, len);
-    if (ret != 0)
-    {
-        return E290_ERR;
-    }
-    return ret;
-}
-
-e290_err_t e290_receive(e290_dev_handle_t* dev, uint8_t* data, const uint32_t len, const uint32_t timeout_ms)
-{
-    if (!dev || !data || len == 0 || dev->hal_config.uart_receive == NULL)
-    {
-        return E290_ERR_PARAM;
-    }
-    const int ret = dev->hal_config.uart_receive(dev->hal_config.com_port, data, len, timeout_ms);
-    if (ret != 0)
-    {
-        return E290_ERR;
-    }
-    return ret;
-}
-
-e290_err_t e290_receive_it(e290_dev_handle_t* dev, uint8_t* data, const uint32_t len)
-{
-    if (!dev || !data || len == 0 || dev->hal_config.uart_receive_it == NULL)
-    {
-        return E290_ERR_PARAM;
-    }
-    const int ret = dev->hal_config.uart_receive_it(dev->hal_config.com_port, data, len);
-    if (ret != 0)
-    {
-        return E290_ERR;
-    }
-    return ret;
-}
-
-e290_err_t e290_receive_dma(e290_dev_handle_t* dev, uint8_t* data, const uint32_t len)
-{
-    if (!dev || !data || len == 0 || dev->hal_config.uart_receive_dma == NULL)
-    {
-        return E290_ERR_PARAM;
-    }
-    const int ret = dev->hal_config.uart_receive_dma(dev->hal_config.com_port, data, len);
-    if (ret != 0)
-    {
-        return E290_ERR;
-    }
-    return ret;
-}
-
-void e290_change_mode(e290_dev_handle_t* dev, const e290_mode_t mode)
-{
-    if (!dev || dev->hal_config.gpio_set_value == NULL)
-    {
-        return;
-    }
-
-    uint8_t m0 = 0;
-    uint8_t m1 = 0;
+    uint8_t m0_val = 0;
+    uint8_t m1_val = 0;
     if (mode == E290_MODE_NORMAL)
     {
-        m1 = 0;
-        m0 = 0;
+        m1_val = 0;
+        m0_val = 0;
     } else if (mode == E290_MODE_WOR)
     {
-        m1 = 0;
-        m0 = 1;
+        m1_val = 0;
+        m0_val = 1;
     } else if (mode == E290_MODE_CFG)
     {
-        m1 = 1;
-        m0 = 0;
+        m1_val = 1;
+        m0_val = 0;
     } else
     {
-        m1 = 1;
-        m0 = 1;
+        m1_val = 1;
+        m0_val = 1;
     }
 
-    dev->hal_config.gpio_set_value(dev->hal_config.m0_gpio, m0);
-    dev->hal_config.gpio_set_value(dev->hal_config.m1_gpio, m1);
+    handle->gpio_set_value(handle->M0, m0_val);
+    handle->gpio_set_value(handle->M1, m1_val);
+
+    return E290_OK;
 }
 
-e290_err_t e290_send_addressed(e290_dev_handle_t* dev, const uint16_t target_addr, const uint8_t target_channel,
-                               const uint8_t* data, const uint8_t d_size)
+e290_err_t e290_send_addressed(e290_handle_t* handle, const uint16_t target_addr, const uint8_t target_channel,
+                               const uint8_t* data, const uint8_t d_size, const uint32_t timeout_ms)
 {
-    if (!dev || !data || d_size == 0)
+    if (handle == NULL || !data || d_size == 0)
     {
         return E290_ERR_PARAM;
     }
@@ -163,65 +91,68 @@ e290_err_t e290_send_addressed(e290_dev_handle_t* dev, const uint16_t target_add
     buf[2] = target_channel;
     memcpy(&buf[3], data, d_size);
 
-    return e290_send(dev, buf, (uint32_t)d_size + 3,100);
+    return e290_send(handle, buf, (uint32_t)d_size + 3, timeout_ms);
 }
 
-e290_err_t e290_send_transparent(e290_dev_handle_t* dev, const uint8_t* data, const uint8_t d_size)
+e290_err_t e290_send_transparent(e290_handle_t* handle, const uint8_t* data, const uint8_t d_size, const uint32_t timeout_ms)
 {
-    return e290_send_dma(dev, data, d_size);
+    return e290_send(handle, data, d_size, timeout_ms);
 }
 
-e290_err_t e290_set_reg(e290_dev_handle_t* dev, const E290_REG_ADDR_t start_reg, const uint8_t reg_sum,
+e290_err_t e290_set_reg(e290_handle_t* handle, const E290_REG_ADDR_t start_reg, const uint8_t reg_sum,
                         const uint8_t* param)
 {
-    if (!dev || !param || reg_sum == 0 || start_reg + reg_sum > E290_REG_MAX)
+    if (handle == NULL || !param || reg_sum == 0 || start_reg + reg_sum > E290_REG_MAX)
     {
         return E290_ERR_PARAM;
     }
 
-    uint8_t frame[16] = {0};
+    const uint8_t len = reg_sum + 3;//this is decided by reference manual's set reg format
+
+    uint8_t frame[E290_REG_MAX+3] = {0};
     frame[0] = 0xC0;
     frame[1] = start_reg;
     frame[2] = reg_sum;
     memcpy(&frame[3], param, reg_sum);
 
-    const e290_err_t r = e290_send(dev, frame, (uint32_t)reg_sum + 3, 100);
-    if (r != E290_OK)
+    e290_err_t ret = e290_send(handle, frame, len, 200);
+    if (ret != E290_OK)
     {
-        return r;
+        return ret;
     }
 
-    uint8_t resp[50] = {0};
-    const int rr = e290_receive(dev, resp, (uint32_t)reg_sum + 3, 100);
-    if (rr != 0)
+    uint8_t resp[E290_REG_MAX+3] = {0};
+    ret = e290_receive(handle, resp, len, 200);
+    if (ret != E290_OK)
     {
-        return E290_ERR_TIMEOUT;
+        return ret;
     }
 
-    if (memcmp(&frame[1], &resp[1], reg_sum + 2) != 0)
+    if (memcmp(&frame[1], &resp[1], len - 1) != 0)
     {
-        return E290_ERR_RESPONSE;
+        return E290_ERR_REG;
     }
+
     return E290_OK;
 }
 
-e290_err_t e290_get_reg(e290_dev_handle_t* dev, const E290_REG_ADDR_t start_reg, const uint8_t reg_sum,
+e290_err_t e290_get_reg(e290_handle_t* handle, const E290_REG_ADDR_t start_reg, const uint8_t reg_sum,
                         uint8_t* out_buf)
 {
-    if (!dev || !out_buf || reg_sum == 0 || start_reg + reg_sum > E290_REG_MAX - 4) //最后4个寄存器是只写的
+    if (handle == NULL || !out_buf || reg_sum == 0 || start_reg + reg_sum > E290_REG_MAX) //the last four regs are write-only
     {
         return E290_ERR_PARAM;
     }
 
     const uint8_t frame[3] = {0xC1, start_reg, reg_sum};
-    const e290_err_t r = e290_send(dev, frame, sizeof(frame) / sizeof(frame[0]), 100);
+    const e290_err_t r = e290_send(handle, frame, sizeof(frame) / sizeof(frame[0]), 100);
     if (r != E290_OK)
     {
         return r;
     }
 
     uint8_t resp[50] = {0};
-    const int rr = e290_receive(dev, resp, (uint32_t)reg_sum + 3, 100);
+    const int rr = e290_receive(handle, resp, (uint32_t)reg_sum + 3, 100);
     if (rr != 0)
     {
         return E290_ERR_TIMEOUT;
@@ -235,134 +166,194 @@ e290_err_t e290_get_reg(e290_dev_handle_t* dev, const E290_REG_ADDR_t start_reg,
     return E290_OK;
 }
 
-e290_err_t e290_device_register(const e290_device_config_t* config, e290_dev_handle_t** handle)
+e290_err_t e290_set_wk_up_delay(e290_handle_t* handle)
 {
-    if (config == NULL)
+    if (!handle || handle->gpio_set_value == NULL)
     {
         return E290_ERR_PARAM;
     }
-    if (config->hal_config.com_port == NULL)
+    const e290_err_t ret = e290_get_reg(handle, E290_REG_WK_UP_DELAY_H, 2, (uint8_t*)&handle->regs.wk_up_delay_ms_l);
+    if (ret != E290_OK)
     {
-        return E290_ERR_PARAM;
-    }
-    if (config->hal_config.uart_send == NULL || config->hal_config.uart_receive == NULL)
-    {
-        return E290_ERR_PARAM;
-    }
-    if (config->hal_config.gpio_set_value == NULL || config->hal_config.gpio_get_value == NULL)
-    {
-        return E290_ERR_PARAM;
-    }
-    if (config->hal_config.m0_gpio == NULL || config->hal_config.m1_gpio == NULL)
-    {
-        return E290_ERR_PARAM;
-    }
-
-    e290_dev_handle_t* _dev = (e290_dev_handle_t*)malloc(sizeof(struct e290_dev));
-    if (_dev == NULL)
-    {
-        return E290_ERR_MEMORY;
-    }
-    memset(_dev, 0, sizeof(*_dev));
-    _dev->hal_config = config->hal_config;
-    _dev->mode = config->mode;
-    _dev->regs = config->regs;
-    _dev->wk_up_delay_ms = config->wk_up_delay_ms;
-    _dev->is_registered = true;
-    _dev->is_activated = false;
-    *handle = _dev;
-
-    return E290_OK;
-}
-
-e290_err_t e290_set_wk_up_delay(e290_dev_handle_t* dev)
-{
-    if (!dev || !dev->is_registered)
-    {
-        return E290_ERR_PARAM;
-    }
-    const e290_err_t r = e290_get_reg(dev, E290_REG_WK_UP_DELAY_H, 2, (uint8_t*)&dev->wk_up_delay_ms);
-    if (r != E290_OK)
-    {
-        return r;
+        return ret;
     }
 
     return E290_OK;
 }
 
-void e290_hal_config_set_default(e290_hal_config_t* hal_config)
+void e290_set_baudrate(e290_handle_t* handle, const e290_baud_rate_t baudrate)
 {
-    if (hal_config == NULL)
+    if (handle == NULL)
     {
         return;
     }
-
-    hal_config->com_port = NULL;
-    hal_config->m0_gpio = NULL;
-    hal_config->m1_gpio = NULL;
-    hal_config->aux_gpio = NULL;
-    hal_config->gpio_set_value = e290_port_gpio_set_value;
-    hal_config->gpio_get_value = e290_port_gpio_get_value;
-    hal_config->uart_send = e290_port_uart_send;
-    hal_config->uart_send_it = e290_port_uart_send_it;
-    hal_config->uart_send_dma = e290_port_uart_send_dma;
-    hal_config->uart_receive = e290_port_uart_receive;
-    hal_config->uart_receive_it = e290_port_uart_receive_it;
-    hal_config->uart_receive_dma = e290_port_uart_receive_dma;
+    handle->regs.reg0 |= baudrate;
 }
 
-void e290_reg_set_default(e290_regs_t* regs)
+void e290_set_parity(e290_handle_t* handle, const e290_parity_t parity)
 {
-    if (!regs)
+    if (handle == NULL)
     {
         return;
     }
-
-    regs->addr_h = E290_DEFAULT_ADDR_H;
-    regs->addr_l = E290_DEFAULT_ADDR_L;
-    regs->net_id = E290_DEFAULT_NET_ID;
-    regs->ego = E290_BAUD_RATE_9600 | E290_PARITY_8N1 | E290_AIR_RATE_2P4K;
-    regs->reg1 = E290_SUB_PACK_240BYTE | E290_POWER_MODE_LDO | E290_RSSI_NOISE_DIS |
-        E290_REG1_UNUSED_DEFAULT | E290_dBm_20;
-    regs->reg2 = E290_DEFAULT_CHANNEL;
-    regs->reg3 = E290_RSSI_BYTE_DIS | E290_DEFAULT_TX_MODE | E290_RELAY_DIS |
-        E290_LBT_DIS | E290_DEFAULT_WOR_ROLE | E290_DEFAULT_WOR_PERIOD;
+    handle->regs.reg0 |= parity;
 }
 
-__attribute__((weak)) e290_err_t e290_device_init(e290_dev_handle_t* dev)
+void e290_set_air_rate(e290_handle_t* handle, const e290_air_rate_t air_rate)
 {
-    e290_err_t r = E290_OK;
-
-    r = e290_set_reg(dev, E290_REG_ADDR_H, E290_REG_MAX, (uint8_t*)&dev->regs);
-    if (r != E290_OK)
+    if (handle == NULL)
     {
-        return r;
+        return;
+    }
+    handle->regs.reg0 |= air_rate;
+}
+
+void e290_set_sub_pack(e290_handle_t* handle, const e290_sub_pack_t sub_pack)
+{
+    if (handle == NULL)
+    {
+        return;
+    }
+    handle->regs.reg1 |= sub_pack;
+}
+
+void e290_set_rf_power_mode(e290_handle_t* handle, const e290_rf_power_mode_t rf_power_mode)
+{
+    if (handle == NULL)
+    {
+        return;
+    }
+    handle->regs.reg1 |= rf_power_mode;
+}
+
+void e290_set_rssi_noise(e290_handle_t* handle, const e290_rssi_noise_t rssi)
+{
+    if (handle == NULL)
+    {
+        return;
+    }
+    handle->regs.reg1 |= rssi;
+}
+
+void e290_set_tx_power(e290_handle_t* handle, const e290_tx_power_t tx_power)
+{
+    if (handle == NULL)
+    {
+        return;
+    }
+    handle->regs.reg1 |= tx_power;
+}
+
+void e290_set_rssi_enable(e290_handle_t* handle, const e290_rssi_byte_enable_t rssi_enable)
+{
+    if (handle == NULL)
+    {
+        return;
+    }
+    handle->regs.reg3 |= rssi_enable;
+}
+
+void e290_set_tx_mode(e290_handle_t* handle, const e290_tx_mode_t tx_mode)
+{
+    if (handle == NULL)
+    {
+        return;
+    }
+    handle->regs.reg3 |= tx_mode;
+}
+
+void e290_set_relay(e290_handle_t* handle, const e290_relay_t relay)
+{
+    if (handle == NULL)
+    {
+        return;
+    }
+    handle->regs.reg3 |= relay;
+}
+
+void e290_set_lbt(e290_handle_t* handle, const e290_lbt_t lbt)
+{
+    if (handle == NULL)
+    {
+        return;
+    }
+    handle->regs.reg3 |= lbt;
+}
+
+void e290_set_wor_role(e290_handle_t* handle, const e290_wor_role_t wor_role)
+{
+    if (handle == NULL)
+    {
+        return;
+    }
+    handle->regs.reg3 |= wor_role;
+}
+
+void e290_set_wor_period(e290_handle_t* handle, const e290_wor_period_t wor_period)
+{
+    if (handle == NULL)
+    {
+        return;
+    }
+    handle->regs.reg3 |= wor_period;
+}
+
+__attribute__((weak)) e290_err_t e290_init(e290_handle_t* handle)
+{
+    if (handle == NULL)
+    {
+        return E290_ERR_PARAM;
     }
 
-    if (dev->wk_up_delay_ms > 0U) {
-        r = e290_set_wk_up_delay(dev);
-        if (r != E290_OK) { return r; }
-    }
+    handle->gpio_get_value = e290_port_gpio_get_value;
+    handle->gpio_set_value = e290_port_gpio_set_value;
+    handle->uart_send      = e290_port_uart_send;
+    handle->uart_receive   = e290_port_uart_receive;
 
-    dev->is_activated = true;
     return E290_OK;
 }
 
-void e290_deinit(e290_dev_handle_t* dev)
+e290_err_t e290_update_regs(e290_handle_t* handle)
 {
-    if (!dev || dev->is_registered == false)
+    e290_err_t ret = E290_OK;
+
+    if (handle == NULL)
+    {
+        return E290_ERR_PARAM;
+    }
+
+    ret = e290_set_reg(handle, E290_REG_ADDR_H, E290_REG_MAX, (uint8_t*)&handle->regs);
+    if (ret != E290_OK)
+    {
+        return ret;
+    }
+
+    if (handle->regs.wk_up_delay_ms_h > 0U || handle->regs.wk_up_delay_ms_l > 0U) {
+        ret = e290_set_wk_up_delay(handle);
+        if (ret != E290_OK)
+        {
+            return ret;
+        }
+    }
+
+    return E290_OK;
+}
+
+void e290_deinit(e290_handle_t* handle)
+{
+    if (handle == NULL)
     {
         return;
     }
-    memset(dev, 0, sizeof(e290_dev_handle_t));
+
+    memset(handle, 0, sizeof(e290_handle_t));
 }
 
-
+#define E290_AT_TABLE_ENABLE 0
 #if E290_AT_TABLE_ENABLE
 static const e290_at_table_t at_table_cmd[] = {
     {"AT+IAP", "进入IAP升级模式"},
     {"AT+RESET", "设备重启"},
-
 };
 
 static const e290_at_table_t at_table_setting[] = {

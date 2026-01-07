@@ -4,6 +4,7 @@ set(LIBRARY_NAME E290)
 
 file(GLOB_RECURSE SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/src/*.c"
+        "${CMAKE_CURRENT_LIST_DIR}/port/*.c"
 )
 
 add_library(${LIBRARY_NAME} STATIC ${SOURCES})

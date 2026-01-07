@@ -1,30 +1,8 @@
 #ifndef E290_API_H_
 #define E290_API_H_
 #include <stdint.h>
-#include <stdio.h>
-#include <stdbool.h>
 #include "e290_hal.h"
-#include "e290_port.h"
-
-#ifndef E290_AT_TABLE_ENABLE
-#define E290_AT_TABLE_ENABLE 0
-#endif
-
-#define E290_TX_HUART                0
-#define E290_HOST_ADDR               0x00FFUL
-#define E290_HOST_CHANNEL            23U
-
-#define E290_DEFAULT_ADDR_H          0x00U                   // 地址高8位
-#define E290_DEFAULT_ADDR_L          0xFFU                   // 地址低8位
-
-#define E290_DEFAULT_NET_ID          0x01U                   // 网络id
-
-#define E290_DEFAULT_CHANNEL         23U                     // 信道:13 - 32 , 423M-443MHz
-
-#define E290_DEFAULT_TX_MODE         E290_TX_MODE_POINT      // 传输模式-透明/定点
-#define E290_DEFAULT_WOR_ROLE        E290_WOR_ROLE_RX        // WOR角色-发送/接收
-#define E290_DEFAULT_WOR_PERIOD      E290_WOR_PERIOD_3000MS  // WOR周期
-#define E290_DEFAULT_WK_UP_DELAY     2000UL                  // WOR唤醒延时-ms
+#include "../port/e290_port.h"
 
 typedef enum {
     E290_OK = 0,
@@ -33,17 +11,9 @@ typedef enum {
     E290_ERR_PARAM = 3,
     E290_ERR_RESPONSE = 4,
     E290_ERR_MODE = 5,
+    E290_ERR_REG = 6,
     E290_ERR_MEMORY = 13
 } e290_err_t;
-
-typedef struct e290_dev e290_dev_handle_t;
-
-typedef enum {
-    E290_MODE_NORMAL = 0,
-    E290_MODE_WOR    = 1,
-    E290_MODE_CFG    = 2,
-    E290_MODE_SLEEP  = 3
-} e290_mode_t;
 
 typedef enum  {
     E290_REG_ADDR_H  = 0x00,
@@ -53,51 +23,74 @@ typedef enum  {
     E290_REG_REG1    = 0x04,
     E290_REG_REG2    = 0x05,
     E290_REG_REG3    = 0x06,
-    E290_REG_CRYPT_H = 0x07,        //只写
-    E290_REG_CRYPT_L = 0x08,        //只写
-    E290_REG_WK_UP_DELAY_H = 0x09,  //只写
-    E290_REG_WK_UP_DELAY_L = 0x0A,  //只写
-    E290_REG_MAX
+    E290_REG_MAX     = 0x07,
+
+    E290_REG_CRYPT_H = 0x07,        //write only 只写
+    E290_REG_CRYPT_L = 0x08,        //write only 只写
+    E290_REG_WK_UP_DELAY_H = 0x09,  //write only 只写
+    E290_REG_WK_UP_DELAY_L = 0x0A,  //write only 只写
 } E290_REG_ADDR_t;
 
 typedef struct {
     uint8_t addr_h;
     uint8_t addr_l;
     uint8_t net_id;
-    uint8_t ego;
+    uint8_t reg0;
     uint8_t reg1;
     uint8_t reg2;
     uint8_t reg3;
-    uint8_t crypt_h;
-    uint8_t crypt_l;
+    uint8_t crypt_h;          // write only 只写
+    uint8_t crypt_l;          // write only 只写
+    uint8_t wk_up_delay_ms_l; // write only 只写, WOR唤醒延时（可选），0表示不配置
+    uint8_t wk_up_delay_ms_h; // write only 只写
 } e290_regs_t;
 
 typedef struct {
-    e290_hal_config_t hal_config;
-    e290_mode_t mode; // 状态：NORMAL/WOR/CFG/SLEEP
-    e290_regs_t regs; // 寄存器参数集
-    uint16_t wk_up_delay_ms; // WOR唤醒延时（可选），0表示不配置
-} e290_device_config_t;
+    e290_uart_port_t uart;
+    e290_gpio_port_t M1;
+    e290_gpio_port_t M0;
+    e290_gpio_port_t AUX;
 
-e290_err_t e290_device_init(e290_dev_handle_t *dev);
-void e290_deinit(e290_dev_handle_t *dev);
-e290_err_t e290_send(e290_dev_handle_t *dev, const uint8_t* data, uint32_t len, uint32_t timeout_ms);
-e290_err_t e290_send_it(e290_dev_handle_t *dev, const uint8_t* data, uint32_t len);
-e290_err_t e290_send_dma(e290_dev_handle_t *dev, const uint8_t* data, uint32_t len);
-e290_err_t e290_receive(e290_dev_handle_t *dev, uint8_t* data, uint32_t len, uint32_t timeout_ms);
-e290_err_t e290_receive_it(e290_dev_handle_t *dev, uint8_t* data, uint32_t len);
-e290_err_t e290_receive_dma(e290_dev_handle_t *dev, uint8_t* data, uint32_t len);
+    int32_t (*uart_send)(e290_uart_port_t uart, const uint8_t *data, uint32_t len, uint32_t timeout_ms);
+    int32_t (*uart_receive)(e290_uart_port_t uart, uint8_t *data, uint32_t len, uint32_t timeout_ms);
 
-void e290_reg_set_default(e290_regs_t* regs);
-void e290_hal_config_set_default(e290_hal_config_t* hal_config);
-bool e290_get_aux_status(e290_dev_handle_t* dev);
+    void (*gpio_set_value)(e290_gpio_port_t gpio, uint8_t value);
+    uint8_t (*gpio_get_value)(e290_gpio_port_t gpio);
 
-void e290_change_mode(e290_dev_handle_t *dev, e290_mode_t mode);
-e290_err_t e290_set_wk_up_delay(e290_dev_handle_t *dev);
-
-e290_err_t e290_send_addressed(e290_dev_handle_t* dev, uint16_t target_addr, uint8_t target_channel,const uint8_t* data, uint8_t d_size);
-e290_err_t e290_send_transparent(e290_dev_handle_t* dev, const uint8_t* data, uint8_t d_size);
-e290_err_t e290_device_register(const e290_device_config_t* config, e290_dev_handle_t **handle);
+    e290_regs_t regs;
+} e290_handle_t;
 
 
+void e290_port_gpio_set_value(e290_gpio_port_t gpio, uint8_t value);
+uint8_t e290_port_gpio_get_value(e290_gpio_port_t gpio);
+int32_t e290_port_uart_send(e290_uart_port_t uart, const uint8_t *data, uint32_t length, uint32_t timeout_ms);
+int32_t e290_port_uart_receive(e290_uart_port_t uart, uint8_t *data, uint32_t length, uint32_t timeout_ms);
+
+e290_err_t e290_init(e290_handle_t* handle);
+e290_err_t e290_update_regs(e290_handle_t *handle);
+
+e290_err_t e290_receive(e290_handle_t *handle, uint8_t* data, uint32_t len, uint32_t timeout_ms);
+e290_err_t e290_send_addressed(e290_handle_t* handle, uint16_t target_addr, uint8_t target_channel, const uint8_t* data,
+                               uint8_t d_size, uint32_t timeout_ms);
+e290_err_t e290_send_transparent(e290_handle_t* handle, const uint8_t* data, uint8_t d_size, uint32_t timeout_ms);
+
+uint8_t e290_get_aux_status(e290_handle_t* handle);
+
+e290_err_t e290_change_mode(e290_handle_t *handle, e290_mode_t mode);
+e290_err_t e290_set_wk_up_delay(e290_handle_t *handle);
+
+
+void e290_set_baudrate(e290_handle_t* handle, e290_baud_rate_t baudrate);
+void e290_set_parity(e290_handle_t* handle, e290_parity_t parity);
+void e290_set_air_rate(e290_handle_t* handle, e290_air_rate_t air_rate);
+void e290_set_sub_pack(e290_handle_t* handle, e290_sub_pack_t sub_pack);
+void e290_set_rf_power_mode(e290_handle_t* handle, e290_rf_power_mode_t rf_power_mode);
+void e290_set_rssi_noise(e290_handle_t* handle, e290_rssi_noise_t rssi);
+void e290_set_tx_power(e290_handle_t* handle, e290_tx_power_t tx_power);
+void e290_set_rssi_enable(e290_handle_t* handle, e290_rssi_byte_enable_t rssi_enable);
+void e290_set_tx_mode(e290_handle_t* handle, e290_tx_mode_t tx_mode);
+void e290_set_relay(e290_handle_t* handle, e290_relay_t relay);
+void e290_set_lbt(e290_handle_t* handle, e290_lbt_t lbt);
+void e290_set_wor_role(e290_handle_t* handle, e290_wor_role_t wor_role);
+void e290_set_wor_period(e290_handle_t* handle, e290_wor_period_t wor_period);
 #endif
