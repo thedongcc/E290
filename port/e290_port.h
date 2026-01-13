@@ -7,12 +7,12 @@ typedef struct
 {
     GPIO_TypeDef* port;
     uint16_t pin;
-} e290_gpio_port_t;
+} E290_gpio_port_t;
 
 typedef struct
 {
     UART_HandleTypeDef *huart;
-}e290_uart_port_t;
+}E290_uart_port_t;
 
 
 

@@ -1,10 +1,10 @@
-#include "e290_api.h"
-#include "../port/e290_port.h"
+#include "E290_api.h"
+#include "../port/E290_port.h"
 #include <stdlib.h>
 #include <string.h>
 
 
-uint8_t e290_get_aux_status(e290_handle_t* handle)
+uint8_t E290_get_aux_status(E290_handle_t* handle)
 {
     if (handle == NULL || handle->gpio_get_value == NULL)
     {
@@ -14,7 +14,7 @@ uint8_t e290_get_aux_status(e290_handle_t* handle)
     return handle->gpio_get_value(handle->AUX);
 }
 
-static e290_err_t e290_send(e290_handle_t* handle, const uint8_t* data, const uint32_t len, const uint32_t timeout_ms)
+static E290_err_t E290_send(E290_handle_t* handle, const uint8_t* data, const uint32_t len, const uint32_t timeout_ms)
 {
     if (!handle || !data || len == 0 || handle->uart_send == NULL)
     {
@@ -29,7 +29,7 @@ static e290_err_t e290_send(e290_handle_t* handle, const uint8_t* data, const ui
     return ret;
 }
 
-e290_err_t e290_receive(e290_handle_t* handle, uint8_t* data, const uint32_t len, const uint32_t timeout_ms)
+E290_err_t E290_receive(E290_handle_t* handle, uint8_t* data, const uint32_t len, const uint32_t timeout_ms)
 {
     if (handle == NULL || handle->uart_receive == NULL || !data || len == 0 )
     {
@@ -43,7 +43,7 @@ e290_err_t e290_receive(e290_handle_t* handle, uint8_t* data, const uint32_t len
     return ret;
 }
 
-e290_err_t e290_change_mode(e290_handle_t* handle, const e290_mode_t mode)
+E290_err_t E290_change_mode(E290_handle_t* handle, const E290_mode_t mode)
 {
     if (!handle || handle->gpio_set_value == NULL)
     {
@@ -76,7 +76,7 @@ e290_err_t e290_change_mode(e290_handle_t* handle, const e290_mode_t mode)
     return E290_OK;
 }
 
-e290_err_t e290_send_addressed(e290_handle_t* handle, const uint16_t target_addr, const uint8_t target_channel,
+E290_err_t E290_send_addressed(E290_handle_t* handle, const uint16_t target_addr, const uint8_t target_channel,
                                const uint8_t* data, const uint8_t d_size, const uint32_t timeout_ms)
 {
     if (handle == NULL || !data || d_size == 0)
@@ -91,15 +91,15 @@ e290_err_t e290_send_addressed(e290_handle_t* handle, const uint16_t target_addr
     buf[2] = target_channel;
     memcpy(&buf[3], data, d_size);
 
-    return e290_send(handle, buf, (uint32_t)d_size + 3, timeout_ms);
+    return E290_send(handle, buf, (uint32_t)d_size + 3, timeout_ms);
 }
 
-e290_err_t e290_send_transparent(e290_handle_t* handle, const uint8_t* data, const uint8_t d_size, const uint32_t timeout_ms)
+E290_err_t E290_send_transparent(E290_handle_t* handle, const uint8_t* data, const uint8_t d_size, const uint32_t timeout_ms)
 {
-    return e290_send(handle, data, d_size, timeout_ms);
+    return E290_send(handle, data, d_size, timeout_ms);
 }
 
-e290_err_t e290_set_reg(e290_handle_t* handle, const E290_REG_ADDR_t start_reg, const uint8_t reg_sum,
+E290_err_t E290_set_reg(E290_handle_t* handle, const E290_REG_ADDR_t start_reg, const uint8_t reg_sum,
                         const uint8_t* param)
 {
     if (handle == NULL || !param || reg_sum == 0 || start_reg + reg_sum > E290_REG_MAX)
@@ -115,14 +115,14 @@ e290_err_t e290_set_reg(e290_handle_t* handle, const E290_REG_ADDR_t start_reg, 
     frame[2] = reg_sum;
     memcpy(&frame[3], param, reg_sum);
 
-    e290_err_t ret = e290_send(handle, frame, len, 200);
+    E290_err_t ret = E290_send(handle, frame, len, 200);
     if (ret != E290_OK)
     {
         return ret;
     }
 
     uint8_t resp[E290_REG_MAX+3] = {0};
-    ret = e290_receive(handle, resp, len, 200);
+    ret = E290_receive(handle, resp, len, 200);
     if (ret != E290_OK)
     {
         return ret;
@@ -136,7 +136,7 @@ e290_err_t e290_set_reg(e290_handle_t* handle, const E290_REG_ADDR_t start_reg, 
     return E290_OK;
 }
 
-e290_err_t e290_get_reg(e290_handle_t* handle, const E290_REG_ADDR_t start_reg, const uint8_t reg_sum,
+E290_err_t E290_get_reg(E290_handle_t* handle, const E290_REG_ADDR_t start_reg, const uint8_t reg_sum,
                         uint8_t* out_buf)
 {
     if (handle == NULL || !out_buf || reg_sum == 0 || start_reg + reg_sum > E290_REG_MAX) //the last four regs are write-only
@@ -145,14 +145,14 @@ e290_err_t e290_get_reg(e290_handle_t* handle, const E290_REG_ADDR_t start_reg, 
     }
 
     const uint8_t frame[3] = {0xC1, start_reg, reg_sum};
-    const e290_err_t r = e290_send(handle, frame, sizeof(frame) / sizeof(frame[0]), 100);
+    const E290_err_t r = E290_send(handle, frame, sizeof(frame) / sizeof(frame[0]), 100);
     if (r != E290_OK)
     {
         return r;
     }
 
     uint8_t resp[50] = {0};
-    const int rr = e290_receive(handle, resp, (uint32_t)reg_sum + 3, 100);
+    const int rr = E290_receive(handle, resp, (uint32_t)reg_sum + 3, 100);
     if (rr != 0)
     {
         return E290_ERR_TIMEOUT;
@@ -166,13 +166,13 @@ e290_err_t e290_get_reg(e290_handle_t* handle, const E290_REG_ADDR_t start_reg, 
     return E290_OK;
 }
 
-e290_err_t e290_set_wk_up_delay(e290_handle_t* handle)
+E290_err_t E290_set_wk_up_delay(E290_handle_t* handle)
 {
     if (!handle || handle->gpio_set_value == NULL)
     {
         return E290_ERR_PARAM;
     }
-    const e290_err_t ret = e290_get_reg(handle, E290_REG_WK_UP_DELAY_H, 2, (uint8_t*)&handle->regs.wk_up_delay_ms_l);
+    const E290_err_t ret = E290_get_reg(handle, E290_REG_WK_UP_DELAY_H, 2, (uint8_t*)&handle->regs.wk_up_delay_ms_l);
     if (ret != E290_OK)
     {
         return ret;
@@ -181,7 +181,7 @@ e290_err_t e290_set_wk_up_delay(e290_handle_t* handle)
     return E290_OK;
 }
 
-void e290_set_baudrate(e290_handle_t* handle, const e290_baud_rate_t baudrate)
+void E290_set_baudrate(E290_handle_t* handle, const E290_baud_rate_t baudrate)
 {
     if (handle == NULL)
     {
@@ -190,7 +190,7 @@ void e290_set_baudrate(e290_handle_t* handle, const e290_baud_rate_t baudrate)
     handle->regs.reg0 |= baudrate;
 }
 
-void e290_set_parity(e290_handle_t* handle, const e290_parity_t parity)
+void E290_set_parity(E290_handle_t* handle, const E290_parity_t parity)
 {
     if (handle == NULL)
     {
@@ -199,7 +199,7 @@ void e290_set_parity(e290_handle_t* handle, const e290_parity_t parity)
     handle->regs.reg0 |= parity;
 }
 
-void e290_set_air_rate(e290_handle_t* handle, const e290_air_rate_t air_rate)
+void E290_set_air_rate(E290_handle_t* handle, const E290_air_rate_t air_rate)
 {
     if (handle == NULL)
     {
@@ -208,7 +208,7 @@ void e290_set_air_rate(e290_handle_t* handle, const e290_air_rate_t air_rate)
     handle->regs.reg0 |= air_rate;
 }
 
-void e290_set_sub_pack(e290_handle_t* handle, const e290_sub_pack_t sub_pack)
+void E290_set_sub_pack(E290_handle_t* handle, const E290_sub_pack_t sub_pack)
 {
     if (handle == NULL)
     {
@@ -217,7 +217,7 @@ void e290_set_sub_pack(e290_handle_t* handle, const e290_sub_pack_t sub_pack)
     handle->regs.reg1 |= sub_pack;
 }
 
-void e290_set_rf_power_mode(e290_handle_t* handle, const e290_rf_power_mode_t rf_power_mode)
+void E290_set_rf_power_mode(E290_handle_t* handle, const E290_rf_power_mode_t rf_power_mode)
 {
     if (handle == NULL)
     {
@@ -226,7 +226,7 @@ void e290_set_rf_power_mode(e290_handle_t* handle, const e290_rf_power_mode_t rf
     handle->regs.reg1 |= rf_power_mode;
 }
 
-void e290_set_rssi_noise(e290_handle_t* handle, const e290_rssi_noise_t rssi)
+void E290_set_rssi_noise(E290_handle_t* handle, const E290_rssi_noise_t rssi)
 {
     if (handle == NULL)
     {
@@ -235,7 +235,7 @@ void e290_set_rssi_noise(e290_handle_t* handle, const e290_rssi_noise_t rssi)
     handle->regs.reg1 |= rssi;
 }
 
-void e290_set_tx_power(e290_handle_t* handle, const e290_tx_power_t tx_power)
+void E290_set_tx_power(E290_handle_t* handle, const E290_tx_power_t tx_power)
 {
     if (handle == NULL)
     {
@@ -244,7 +244,7 @@ void e290_set_tx_power(e290_handle_t* handle, const e290_tx_power_t tx_power)
     handle->regs.reg1 |= tx_power;
 }
 
-void e290_set_rssi_enable(e290_handle_t* handle, const e290_rssi_byte_enable_t rssi_enable)
+void E290_set_rssi_enable(E290_handle_t* handle, const E290_rssi_byte_enable_t rssi_enable)
 {
     if (handle == NULL)
     {
@@ -253,7 +253,7 @@ void e290_set_rssi_enable(e290_handle_t* handle, const e290_rssi_byte_enable_t r
     handle->regs.reg3 |= rssi_enable;
 }
 
-void e290_set_tx_mode(e290_handle_t* handle, const e290_tx_mode_t tx_mode)
+void E290_set_tx_mode(E290_handle_t* handle, const E290_tx_mode_t tx_mode)
 {
     if (handle == NULL)
     {
@@ -262,7 +262,7 @@ void e290_set_tx_mode(e290_handle_t* handle, const e290_tx_mode_t tx_mode)
     handle->regs.reg3 |= tx_mode;
 }
 
-void e290_set_relay(e290_handle_t* handle, const e290_relay_t relay)
+void E290_set_relay(E290_handle_t* handle, const E290_relay_t relay)
 {
     if (handle == NULL)
     {
@@ -271,7 +271,7 @@ void e290_set_relay(e290_handle_t* handle, const e290_relay_t relay)
     handle->regs.reg3 |= relay;
 }
 
-void e290_set_lbt(e290_handle_t* handle, const e290_lbt_t lbt)
+void E290_set_lbt(E290_handle_t* handle, const E290_lbt_t lbt)
 {
     if (handle == NULL)
     {
@@ -280,7 +280,7 @@ void e290_set_lbt(e290_handle_t* handle, const e290_lbt_t lbt)
     handle->regs.reg3 |= lbt;
 }
 
-void e290_set_wor_role(e290_handle_t* handle, const e290_wor_role_t wor_role)
+void E290_set_wor_role(E290_handle_t* handle, const E290_wor_role_t wor_role)
 {
     if (handle == NULL)
     {
@@ -289,7 +289,7 @@ void e290_set_wor_role(e290_handle_t* handle, const e290_wor_role_t wor_role)
     handle->regs.reg3 |= wor_role;
 }
 
-void e290_set_wor_period(e290_handle_t* handle, const e290_wor_period_t wor_period)
+void E290_set_wor_period(E290_handle_t* handle, const E290_wor_period_t wor_period)
 {
     if (handle == NULL)
     {
@@ -298,38 +298,38 @@ void e290_set_wor_period(e290_handle_t* handle, const e290_wor_period_t wor_peri
     handle->regs.reg3 |= wor_period;
 }
 
-__attribute__((weak)) e290_err_t e290_init(e290_handle_t* handle)
+__attribute__((weak)) E290_err_t E290_init(E290_handle_t* handle)
 {
     if (handle == NULL)
     {
         return E290_ERR_PARAM;
     }
 
-    handle->gpio_get_value = e290_port_gpio_get_value;
-    handle->gpio_set_value = e290_port_gpio_set_value;
-    handle->uart_send      = e290_port_uart_send;
-    handle->uart_receive   = e290_port_uart_receive;
+    handle->gpio_get_value = E290_port_gpio_get_value;
+    handle->gpio_set_value = E290_port_gpio_set_value;
+    handle->uart_send      = E290_port_uart_send;
+    handle->uart_receive   = E290_port_uart_receive;
 
     return E290_OK;
 }
 
-e290_err_t e290_update_regs(e290_handle_t* handle)
+E290_err_t E290_update_regs(E290_handle_t* handle)
 {
-    e290_err_t ret = E290_OK;
+    E290_err_t ret = E290_OK;
 
     if (handle == NULL)
     {
         return E290_ERR_PARAM;
     }
 
-    ret = e290_set_reg(handle, E290_REG_ADDR_H, E290_REG_MAX, (uint8_t*)&handle->regs);
+    ret = E290_set_reg(handle, E290_REG_ADDR_H, E290_REG_MAX, (uint8_t*)&handle->regs);
     if (ret != E290_OK)
     {
         return ret;
     }
 
     if (handle->regs.wk_up_delay_ms_h > 0U || handle->regs.wk_up_delay_ms_l > 0U) {
-        ret = e290_set_wk_up_delay(handle);
+        ret = E290_set_wk_up_delay(handle);
         if (ret != E290_OK)
         {
             return ret;
@@ -339,24 +339,24 @@ e290_err_t e290_update_regs(e290_handle_t* handle)
     return E290_OK;
 }
 
-void e290_deinit(e290_handle_t* handle)
+void E290_deinit(E290_handle_t* handle)
 {
     if (handle == NULL)
     {
         return;
     }
 
-    memset(handle, 0, sizeof(e290_handle_t));
+    memset(handle, 0, sizeof(E290_handle_t));
 }
 
 #define E290_AT_TABLE_ENABLE 0
 #if E290_AT_TABLE_ENABLE
-static const e290_at_table_t at_table_cmd[] = {
+static const E290_at_table_t at_table_cmd[] = {
     {"AT+IAP", "进入IAP升级模式"},
     {"AT+RESET", "设备重启"},
 };
 
-static const e290_at_table_t at_table_setting[] = {
+static const E290_at_table_t at_table_setting[] = {
     {"AT+ADDR=%ld\r\n", "设置设备地址"},
     {"AT+NETID=%ld\r\n", "设置网络ID"},
     {"AT+CHANNEL=%ld\r\n", "设置通信信道"},
@@ -372,7 +372,7 @@ static const e290_at_table_t at_table_setting[] = {
     {"AT+WORPERIOD=%ld\r\n", "设置WOR周期"},
 };
 
-static const e290_at_table_t at_table_inquire[] = {
+static const E290_at_table_t at_table_inquire[] = {
     {"AT+VERSION?", "查询固件版本"},
     {"AT+ADDR?", "查询设备地址"},
     {"AT+NETID?", "查询网络ID"},
@@ -389,7 +389,7 @@ static const e290_at_table_t at_table_inquire[] = {
     {"AT+WORPERIOD?", "查询WOR周期"},
 };
 
-static const e290_at_table_t at_table_param[] = {
+static const E290_at_table_t at_table_param[] = {
     {"ADDR=<0~65535>", "设备地址"},
     {"NETID=<0~65535>", "网络ID"},
     {"CHANNEL=<0~83>", "通信信道"},
